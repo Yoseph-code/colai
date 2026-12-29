@@ -10,8 +10,9 @@
   operacional. Por isso o núcleo é C++20 sem dependências pesadas, e cada
   plataforma ganha uma casca fina (CLI hoje; desktop/celular depois)
   chamando o mesmo núcleo.
-- **Código aberto**: protocolo e implementação abertos, para qualquer um
-  auditar, portar e hospedar o próprio relay se quiser.
+- **Código visível, direitos reservados**: o código-fonte pode ser lido
+  e estudado, mas copiar, usar, modificar ou distribuir exige autorização
+  prévia do autor (ver LICENSE).
 
 ## Peças
 

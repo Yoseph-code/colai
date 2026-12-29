@@ -8,7 +8,7 @@ os aparelhos se encontram sozinhos na rede e trocam direto um com o outro.
 > computadores, em C++20, sem dependências externas. Ainda **sem criptografia**:
 > use apenas em rede local confiável.
 
-## Como testar
+## Como testar (autor e pessoas autorizadas)
 
 Compile (Windows, Linux ou macOS, precisa de CMake e um compilador C++20):
 
@@ -53,9 +53,13 @@ Detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 ## Apoie o projeto
 
-O Colaí é gratuito e de código aberto. Se ele te ajudar, você pode apoiar
-o desenvolvimento pelo botão **Sponsor** deste repositório (GitHub Sponsors).
+Se você quer apoiar o desenvolvimento do Colaí, pode contribuir pelo
+botão **Sponsor** deste repositório (GitHub Sponsors).
 
 ## Licença
 
-A definir (projeto open source).
+**Todos os direitos reservados.** O código-fonte está visível apenas
+para leitura e estudo. Não é permitido copiar, clonar, executar,
+modificar, distribuir ou usar o código para qualquer finalidade
+comercial ou lucrativa sem autorização prévia e por escrito do autor.
+Detalhes no arquivo [LICENSE](LICENSE).
