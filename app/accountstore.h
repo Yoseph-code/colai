@@ -38,6 +38,9 @@ public:
     Q_INVOKABLE bool connectDevice(const QString &deviceName,
                                    const QString &kind);
     Q_INVOKABLE bool isConnected(const QString &deviceName);
+    // Só os aparelhos já conectados: [{deviceName, kind,
+    // lastConnectedAt, lastMessage}]
+    Q_INVOKABLE QVariantList connections();
     Q_INVOKABLE bool sendMessage(const QString &deviceName,
                                  const QString &body);
     // Mensagens salvas com o aparelho: [{fromMe, body, createdAt}]

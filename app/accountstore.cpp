@@ -301,3 +301,28 @@ bool AccountStore::sendAttachment(const QString &deviceName,
     query.bindValue(QStringLiteral(":size"), QFileInfo(destPath).size());
     return query.exec();
 }
+
+QVariantList AccountStore::connections()
+{
+    QVariantList result;
+    if (!openDatabase())
+        return result;
+    QSqlQuery query(QSqlDatabase::database(kConnection));
+    if (!query.exec(QStringLiteral(
+            "SELECT c.device_name, c.kind, c.last_connected_at, "
+            "  (SELECT CASE WHEN m.type = 'text' THEN m.body "
+            "               ELSE m.file_name END "
+            "   FROM messages m WHERE m.device_name = c.device_name "
+            "   ORDER BY m.id DESC LIMIT 1) "
+            "FROM connections c ORDER BY c.last_connected_at DESC")))
+        return result;
+    while (query.next()) {
+        result.append(QVariantMap{
+            {QStringLiteral("deviceName"), query.value(0).toString()},
+            {QStringLiteral("kind"), query.value(1).toString()},
+            {QStringLiteral("lastConnectedAt"), query.value(2).toString()},
+            {QStringLiteral("lastMessage"), query.value(3).toString()},
+        });
+    }
+    return result;
+}
