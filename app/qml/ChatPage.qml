@@ -219,8 +219,8 @@ Item {
                 spacing: 4
                 Repeater {
                     model: [
-                        { label: qsTr("📎  Enviar arquivo"), action: "file" },
-                        { label: qsTr("🖼  Enviar imagem"), action: "image" }
+                        { icon: "📎", label: qsTr("Enviar arquivo"), action: "file" },
+                        { icon: "🖼", label: qsTr("Enviar imagem"), action: "image" }
                     ]
                     delegate: Rectangle {
                         required property var modelData
@@ -228,11 +228,23 @@ Item {
                         implicitHeight: 46
                         radius: 12
                         color: "transparent"
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            x: 12
-                            text: modelData.label
-                            color: "white"; font.pixelSize: 15
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            spacing: 12
+                            Text {
+                                Layout.preferredWidth: 28
+                                text: modelData.icon
+                                font.pixelSize: 18
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                color: "white"; font.pixelSize: 15
+                                verticalAlignment: Text.AlignVCenter
+                            }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -267,6 +279,8 @@ Item {
                         anchors.centerIn: parent
                         text: "+"; color: "white"
                         font.pixelSize: 28; font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                         rotation: chat.showAttachOptions ? 45 : 0
                     }
                     MouseArea {
@@ -278,9 +292,11 @@ Item {
                     id: input
                     Layout.fillWidth: true
                     placeholderText: chat.recording
-                        ? qsTr("Gravando áudio… toque no microfone para enviar")
-                        : qsTr("Mensagem para %1").arg(chat.deviceName)
+                        ? qsTr("Gravando áudio…")
+                        : qsTr("Mensagem")
                     color: "white"; font.pixelSize: 15
+                    verticalAlignment: TextInput.AlignVCenter
+                    leftPadding: 6; rightPadding: 6
                     background: Rectangle { color: "transparent" }
                     onAccepted: sendButton.clicked()
                 }
@@ -291,6 +307,8 @@ Item {
                         anchors.centerIn: parent
                         text: chat.recording ? "⏹" : "🎙"
                         font.pixelSize: 19
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                     }
                     MouseArea {
                         anchors.fill: parent
