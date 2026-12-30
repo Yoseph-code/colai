@@ -11,7 +11,7 @@ ApplicationWindow {
     id: root
     visible: true
     width: 420
-    height: 760
+    height: 720
     minimumWidth: 340
     minimumHeight: 560
     title: qsTr("Colaí")
@@ -60,7 +60,7 @@ ApplicationWindow {
 
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    width: 64; height: 64; radius: 18
+                    width: 64; height: 64; radius: 22
                     gradient: Gradient {
                         GradientStop { position: 0; color: root.brand }
                         GradientStop { position: 1; color: root.brand2 }
@@ -89,7 +89,7 @@ ApplicationWindow {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    radius: 22
+                    radius: 28
                     color: "white"
                     implicitHeight: cardCol.implicitHeight + 48
 
@@ -102,7 +102,7 @@ ApplicationWindow {
                         // Abas Criar conta / Entrar
                         Rectangle {
                             Layout.fillWidth: true
-                            height: 48; radius: 14; color: "#e8f1fe"
+                            height: 52; radius: 26; color: "#e8f1fe"
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: 5
@@ -118,7 +118,7 @@ ApplicationWindow {
                                         font.bold: true
                                         onClicked: root.signupMode = (index === 0)
                                         background: Rectangle {
-                                            radius: 10
+                                            radius: 21
                                             color: (root.signupMode === (index === 0))
                                                    ? "white" : "transparent"
                                         }
@@ -165,7 +165,14 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             placeholderText: qsTr("Como você quer ser chamado?")
                             font.pixelSize: 16
-                            padding: 13
+                            padding: 14
+                            leftPadding: 18
+                            background: Rectangle {
+                                radius: 16
+                                color: parent.activeFocus ? "white" : "#f4f7fd"
+                                border.width: parent.activeFocus ? 2 : 1
+                                border.color: parent.activeFocus ? root.brand : "#dbe4f3"
+                            }
                         }
                         Text {
                             id: errName
@@ -187,7 +194,14 @@ ApplicationWindow {
                             placeholderText: "voce@exemplo.com"
                             inputMethodHints: Qt.ImhEmailCharactersOnly
                             font.pixelSize: 16
-                            padding: 13
+                            padding: 14
+                            leftPadding: 18
+                            background: Rectangle {
+                                radius: 16
+                                color: parent.activeFocus ? "white" : "#f4f7fd"
+                                border.width: parent.activeFocus ? 2 : 1
+                                border.color: parent.activeFocus ? root.brand : "#dbe4f3"
+                            }
                         }
                         Text {
                             id: errEmail
@@ -214,12 +228,32 @@ ApplicationWindow {
                                                  : qsTr("Sua senha")
                                 echoMode: TextInput.Password
                                 font.pixelSize: 16
-                                padding: 13
+                                padding: 14
+                            leftPadding: 18
+                            background: Rectangle {
+                                radius: 16
+                                color: parent.activeFocus ? "white" : "#f4f7fd"
+                                border.width: parent.activeFocus ? 2 : 1
+                                border.color: parent.activeFocus ? root.brand : "#dbe4f3"
+                            }
                             }
                             Button {
                                 text: passwordField.echoMode === TextInput.Password
                                       ? qsTr("Mostrar") : qsTr("Ocultar")
                                 flat: true
+                                implicitHeight: 48
+                                leftPadding: 16; rightPadding: 16
+                                background: Rectangle {
+                                    radius: 24
+                                    color: "#e8f1fe"
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: root.brand
+                                    font.bold: true; font.pixelSize: 13
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
                                 onClicked: passwordField.echoMode =
                                     passwordField.echoMode === TextInput.Password
                                     ? TextInput.Normal : TextInput.Password
@@ -247,7 +281,14 @@ ApplicationWindow {
                             placeholderText: qsTr("Repita a senha")
                             echoMode: TextInput.Password
                             font.pixelSize: 16
-                            padding: 13
+                            padding: 14
+                            leftPadding: 18
+                            background: Rectangle {
+                                radius: 16
+                                color: parent.activeFocus ? "white" : "#f4f7fd"
+                                border.width: parent.activeFocus ? 2 : 1
+                                border.color: parent.activeFocus ? root.brand : "#dbe4f3"
+                            }
                         }
                         Text {
                             id: errPassword2
@@ -260,12 +301,12 @@ ApplicationWindow {
                         Button {
                             Layout.fillWidth: true
                             Layout.topMargin: 24
-                            implicitHeight: 52
+                            implicitHeight: 56
                             text: root.signupMode ? qsTr("Criar minha conta")
                                                   : qsTr("Entrar")
                             font.pixelSize: 16; font.bold: true
                             background: Rectangle {
-                                radius: 14
+                                radius: 28
                                 gradient: Gradient {
                                     orientation: Gradient.Horizontal
                                     GradientStop { position: 0; color: root.brand }
@@ -395,10 +436,10 @@ ApplicationWindow {
                 Button {
                     Layout.fillWidth: true
                     Layout.topMargin: 26
-                    implicitHeight: 52
+                    implicitHeight: 56
                     text: qsTr("Continuar")
                     font.pixelSize: 16; font.bold: true
-                    background: Rectangle { radius: 14; color: root.brand }
+                    background: Rectangle { radius: 28; color: root.brand }
                     contentItem: Text {
                         text: parent.text; color: "white"; font: parent.font
                         horizontalAlignment: Text.AlignHCenter
