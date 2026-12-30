@@ -28,6 +28,7 @@ Item {
     onDeviceNameChanged: if (deviceName !== "") reload()
 
     property bool recording: false
+    property bool showAttachOptions: false
     property string recordingPath: ""
     function toggleRecording() {
         if (recording) {
@@ -204,82 +205,125 @@ Item {
             }
         }
 
-        RowLayout {
+        // Opções do botão + (arquivo, imagem), estilo Muse
+        Rectangle {
             Layout.fillWidth: true
-            spacing: 8
-            Repeater {
-                model: [
-                    { label: qsTr("📎 Arquivo"), action: "file" },
-                    { label: qsTr("🖼 Imagem"), action: "image" },
-                    { label: chat.recording ? qsTr("⏹ Parar e enviar") : qsTr("🎙 Áudio"),
-                      action: "audio" }
-                ]
-                delegate: Rectangle {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: 42
-                    radius: 21
-                    color: modelData.action === "audio" && chat.recording
-                           ? "#5a1622" : "#10283f"
-                    border.color: modelData.action === "audio" && chat.recording
-                                  ? "#d93a4e" : "#2b4a73"
-                    border.width: 1
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        color: "white"; font.pixelSize: 14; font.bold: true
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            if (modelData.action === "file") fileDialog.open()
-                            else if (modelData.action === "image") imageDialog.open()
-                            else chat.toggleRecording()
+            visible: chat.showAttachOptions
+            implicitHeight: visible ? 118 : 0
+            radius: 18
+            color: "#10283f"
+            border.color: "#2b4a73"; border.width: 1
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 4
+                Repeater {
+                    model: [
+                        { label: qsTr("📎  Enviar arquivo"), action: "file" },
+                        { label: qsTr("🖼  Enviar imagem"), action: "image" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 46
+                        radius: 12
+                        color: "transparent"
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: 12
+                            text: modelData.label
+                            color: "white"; font.pixelSize: 15
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                chat.showAttachOptions = false
+                                if (modelData.action === "file") fileDialog.open()
+                                else imageDialog.open()
+                            }
                         }
                     }
                 }
             }
         }
 
-        RowLayout {
+        // Barra de mensagem estilo Muse: + | texto | áudio | enviar
+        Rectangle {
             Layout.fillWidth: true
-            spacing: 8
-            TextField {
-                id: input
-                Layout.fillWidth: true
-                implicitHeight: 50
-                placeholderText: qsTr("Mensagem para %1").arg(chat.deviceName)
-                color: "white"; font.pixelSize: 15
-                background: Rectangle {
-                    radius: 25
-                    color: "#10283f"
-                    border.color: "#2b4a73"; border.width: 1
-                }
-                onAccepted: sendButton.clicked()
-            }
-            Button {
-                id: sendButton
-                implicitWidth: 50; implicitHeight: 50
-                background: Rectangle {
-                    radius: 25
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: chat.brand2 }
-                        GradientStop { position: 1; color: chat.brand }
+            implicitHeight: 62
+            radius: 31
+            color: "#10283f"
+            border.color: "#2b4a73"; border.width: 1
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                spacing: 6
+
+                Rectangle {
+                    implicitWidth: 44; implicitHeight: 44; radius: 22
+                    color: chat.showAttachOptions ? chat.brand : "transparent"
+                    Text {
+                        anchors.centerIn: parent
+                        text: "+"; color: "white"
+                        font.pixelSize: 28; font.bold: true
+                        rotation: chat.showAttachOptions ? 45 : 0
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: chat.showAttachOptions = !chat.showAttachOptions
                     }
                 }
-                contentItem: Text {
-                    text: "➤"; color: "white"; font.pixelSize: 18
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                TextField {
+                    id: input
+                    Layout.fillWidth: true
+                    placeholderText: chat.recording
+                        ? qsTr("Gravando áudio… toque no microfone para enviar")
+                        : qsTr("Mensagem para %1").arg(chat.deviceName)
+                    color: "white"; font.pixelSize: 15
+                    background: Rectangle { color: "transparent" }
+                    onAccepted: sendButton.clicked()
                 }
-                onClicked: {
-                    if (input.text.trim() === "") return
-                    if (accountStore.sendMessage(chat.deviceName, input.text)) {
-                        input.text = ""
-                        chat.reload()
+                Rectangle {
+                    implicitWidth: 44; implicitHeight: 44; radius: 22
+                    color: chat.recording ? "#d93a4e" : "transparent"
+                    Text {
+                        anchors.centerIn: parent
+                        text: chat.recording ? "⏹" : "🎙"
+                        font.pixelSize: 19
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: chat.toggleRecording()
+                    }
+                }
+                Button {
+                    id: sendButton
+                    implicitWidth: 46; implicitHeight: 46
+                    enabled: input.text.trim() !== ""
+                    opacity: enabled ? 1.0 : 0.45
+                    background: Rectangle {
+                        radius: 23
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: chat.brand2 }
+                            GradientStop { position: 1; color: chat.brand }
+                        }
+                    }
+                    contentItem: Text {
+                        text: "➤"; color: "white"; font.pixelSize: 18
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: {
+                        if (input.text.trim() === "") return
+                        if (accountStore.sendMessage(chat.deviceName, input.text)) {
+                            input.text = ""
+                            chat.reload()
+                        }
                     }
                 }
             }
+        }
         }
     }
 }
