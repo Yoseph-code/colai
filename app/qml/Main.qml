@@ -58,17 +58,35 @@ ApplicationWindow {
 
                 Item { Layout.preferredHeight: 36 }
 
-                Rectangle {
+                // Logo do Colaí: triângulo invertido em chroma de azul com degradê
+                Canvas {
                     Layout.alignment: Qt.AlignHCenter
-                    width: 64; height: 64; radius: 22
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: root.brand }
-                        GradientStop { position: 1; color: root.brand2 }
-                    }
-                    Text {
-                        anchors.centerIn: parent
-                        text: "C"; color: "white"
-                        font.pixelSize: 32; font.bold: true
+                    width: 76; height: 68
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.clearRect(0, 0, width, height)
+                        const grad = ctx.createLinearGradient(0, 0, width, height)
+                        grad.addColorStop(0, "#00c2ff")
+                        grad.addColorStop(0.45, "#1d6ff2")
+                        grad.addColorStop(1, "#0a2a8f")
+                        ctx.fillStyle = grad
+                        ctx.beginPath()
+                        ctx.moveTo(6, 4)
+                        ctx.lineTo(width - 6, 4)
+                        ctx.lineTo(width / 2, height - 4)
+                        ctx.closePath()
+                        ctx.fill()
+                        // brilho chroma na metade esquerda
+                        const shine = ctx.createLinearGradient(0, 0, width / 2, height)
+                        shine.addColorStop(0, "rgba(255,255,255,0.45)")
+                        shine.addColorStop(1, "rgba(255,255,255,0)")
+                        ctx.fillStyle = shine
+                        ctx.beginPath()
+                        ctx.moveTo(6, 4)
+                        ctx.lineTo(width / 2, 4)
+                        ctx.lineTo(width / 2, height - 4)
+                        ctx.closePath()
+                        ctx.fill()
                     }
                 }
                 Text {
