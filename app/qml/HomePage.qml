@@ -2,31 +2,30 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Página principal do Colaí: mapa/radar de aparelhos próximos.
+// Página principal do Colaí: minimapa de aparelhos próximos,
+// inspirado nos minimapas de jogos (GTA, RPGs, battle royale).
 //
-// Você fica sempre no centro. Cada aparelho aparece ao redor na
-// posição física estimada: a distância do centro é a distância
-// real estimada (anéis de 2 m, 5 m e 10 m) e o ângulo é a direção
-// em relação a você.
+// Você fica sempre no centro, como a seta do jogador. Os aparelhos
+// são "blips" ao redor, na posição física estimada: distância do
+// centro = distância real (anéis de 2 m, 5 m, 10 m), ângulo =
+// direção em relação a você. Bússola N/L/S/O na borda, varredura
+// de radar girando, grade de mapa e moldura circular com brilho.
 //
-// De onde vêm distância e direção (por plataforma, em ordem de
-// precisão): UWB nos celulares que têm, Wi-Fi RTT (802.11mc) no
-// Android, força do sinal Bluetooth/Wi-Fi como estimativa, e GPS
-// ao ar livre. Quando só há distância, sem direção, o aparelho é
-// colocado num ângulo estável ao redor do anel da distância dele.
+// Posição física por plataforma (ordem de precisão): UWB, Wi-Fi
+// RTT (Android), força de sinal Bluetooth/Wi-Fi, GPS ao ar livre.
+// Sem direção, o blip entra no anel certo num ângulo estável.
 //
-// Por enquanto os aparelhos abaixo são de exemplo, até ligarmos a
-// descoberta da rede local do núcleo C++ nesta tela.
+// Aparelhos de exemplo até ligarmos a descoberta da rede local.
 Item {
     id: home
 
     readonly property color brand: "#1d6ff2"
     readonly property color brand2: "#00c2ff"
+    readonly property color blip: "#2ee6a8"
 
     property string selectedInfo: qsTr("Toque num aparelho para ver os detalhes.")
+    property real zoom: 1.0   // botões + / - do minimapa
 
-    // angleDeg: 0 = à frente (norte do mapa), sentido horário.
-    // distanceM: distância física estimada, em metros.
     property var devices: [
         { name: "PC do quarto",   kind: "PC",      angleDeg: 35,  distanceM: 3.2 },
         { name: "Celular da Ana", kind: "Celular", angleDeg: 140, distanceM: 1.5 },
@@ -35,9 +34,8 @@ Item {
     ]
 
     function radiusFor(distanceM, maxRadius) {
-        // Escala com raiz quadrada: perto ganha mais espaço no mapa.
         const clamped = Math.max(0.4, Math.min(distanceM, 12))
-        return maxRadius * Math.sqrt(clamped / 12)
+        return Math.min(maxRadius * Math.sqrt(clamped / 12) * zoom, maxRadius)
     }
 
     ColumnLayout {
@@ -51,7 +49,7 @@ Item {
         }
         Text {
             Layout.fillWidth: true
-            text: qsTr("Você no centro. Os aparelhos aparecem ao redor, na posição física estimada.")
+            text: qsTr("Você no centro do minimapa. Os aparelhos são os pontos ao redor, na posição física estimada.")
             color: "#aab0d4"; font.pixelSize: 13
             wrapMode: Text.WordWrap
         }
@@ -60,13 +58,83 @@ Item {
             id: radar
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 320
+            Layout.minimumHeight: 340
 
             readonly property real cx: width / 2
             readonly property real cy: height / 2
-            readonly property real maxRadius: Math.min(width, height) / 2 - 46
+            readonly property real mapRadius: Math.min(width, height) / 2 - 34
+            readonly property real maxRadius: mapRadius - 30
 
-            // Anéis de distância: 2 m, 5 m, 10 m
+            // ----- Moldura do minimapa (anel externo com brilho) -----
+            Rectangle {
+                x: radar.cx - radar.mapRadius - 7
+                y: radar.cy - radar.mapRadius - 7
+                width: (radar.mapRadius + 7) * 2
+                height: width; radius: width / 2
+                color: "transparent"
+                border.color: "#0e2c4d"; border.width: 7
+            }
+            Rectangle {
+                x: radar.cx - radar.mapRadius
+                y: radar.cy - radar.mapRadius
+                width: radar.mapRadius * 2
+                height: width; radius: width / 2
+                color: "#081a30"
+                border.color: home.brand2; border.width: 2
+                clip: true
+
+                // Grade do mapa
+                Repeater {
+                    model: 9
+                    delegate: Item {
+                        required property int index
+                        readonly property real step: radar.mapRadius * 2 / 8
+                        Rectangle {
+                            x: index * step; y: 0
+                            width: 1; height: radar.mapRadius * 2
+                            color: "#12304f"
+                        }
+                        Rectangle {
+                            x: 0; y: index * step
+                            width: radar.mapRadius * 2; height: 1
+                            color: "#12304f"
+                        }
+                    }
+                }
+
+                // Varredura de radar girando (cone de luz)
+                Canvas {
+                    id: sweep
+                    anchors.fill: parent
+                    rotation: 0
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        const c = width / 2
+                        ctx.clearRect(0, 0, width, height)
+                        const grad = ctx.createConicGradient
+                            ? ctx.createConicGradient(0, c, c) : null
+                        ctx.beginPath()
+                        ctx.moveTo(c, c)
+                        ctx.arc(c, c, radar.mapRadius, -Math.PI / 2, -Math.PI / 2 + 0.9)
+                        ctx.closePath()
+                        ctx.fillStyle = "rgba(0,194,255,0.16)"
+                        ctx.fill()
+                        ctx.beginPath()
+                        ctx.moveTo(c, c)
+                        ctx.lineTo(c, c - radar.mapRadius)
+                        ctx.strokeStyle = "rgba(0,194,255,0.85)"
+                        ctx.lineWidth = 2
+                        ctx.stroke()
+                    }
+                    RotationAnimation on rotation {
+                        from: 0; to: 360
+                        duration: 5000
+                        loops: Animation.Infinite
+                    }
+                }
+            }
+
+            // ----- Anéis de distância -----
             Repeater {
                 model: [2, 5, 10]
                 delegate: Item {
@@ -86,54 +154,53 @@ Item {
                 }
             }
 
-            // Pulso de busca saindo do centro
-            Rectangle {
-                id: pulse
-                property real r: 10
-                x: radar.cx - r; y: radar.cy - r
-                width: r * 2; height: r * 2; radius: r
-                color: "transparent"
-                border.color: home.brand2; border.width: 2
-                opacity: 0.5
-                SequentialAnimation on r {
-                    loops: Animation.Infinite
-                    NumberAnimation {
-                        from: 10; to: radar.maxRadius
-                        duration: 2600; easing.type: Easing.OutQuad
-                    }
-                    PauseAnimation { duration: 500 }
-                }
-                SequentialAnimation on opacity {
-                    loops: Animation.Infinite
-                    NumberAnimation { from: 0.55; to: 0.0; duration: 2600 }
-                    PauseAnimation { duration: 500 }
+            // ----- Bússola -----
+            Repeater {
+                model: [
+                    { label: "N", angle: 0 }, { label: "L", angle: 90 },
+                    { label: "S", angle: 180 }, { label: "O", angle: 270 }
+                ]
+                delegate: Text {
+                    required property var modelData
+                    readonly property real rad: modelData.angle * Math.PI / 180
+                    x: radar.cx + (radar.mapRadius + 16) * Math.sin(rad) - width / 2
+                    y: radar.cy - (radar.mapRadius + 16) * Math.cos(rad) - height / 2
+                    text: modelData.label
+                    color: modelData.label === "N" ? home.brand2 : "#7f93b8"
+                    font.pixelSize: 14; font.bold: true
                 }
             }
 
-            // Você, sempre no centro
-            Rectangle {
-                x: radar.cx - 30; y: radar.cy - 30
-                width: 60; height: 60; radius: 30
-                gradient: Gradient {
-                    GradientStop { position: 0; color: home.brand2 }
-                    GradientStop { position: 1; color: home.brand }
-                }
-                border.color: "white"; border.width: 2
-                Text {
-                    anchors.centerIn: parent
-                    text: accountStore.accountName.length > 0
-                          ? accountStore.accountName.charAt(0).toUpperCase()
-                          : "C"
-                    color: "white"; font.pixelSize: 26; font.bold: true
+            // ----- Você: seta do jogador no centro -----
+            Canvas {
+                id: playerArrow
+                width: 44; height: 44
+                x: radar.cx - 22; y: radar.cy - 22
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+                    ctx.beginPath()
+                    ctx.moveTo(22, 3)      // ponta (frente / norte)
+                    ctx.lineTo(38, 38)
+                    ctx.lineTo(22, 29)
+                    ctx.lineTo(6, 38)
+                    ctx.closePath()
+                    ctx.fillStyle = "#ffffff"
+                    ctx.strokeStyle = home.brand
+                    ctx.lineWidth = 3
+                    ctx.fill()
+                    ctx.stroke()
                 }
             }
             Text {
-                x: radar.cx - width / 2; y: radar.cy + 36
-                text: qsTr("Você")
+                x: radar.cx - width / 2; y: radar.cy + 26
+                text: accountStore.accountName.length > 0
+                      ? accountStore.accountName.split(/\s+/)[0]
+                      : qsTr("Você")
                 color: "white"; font.pixelSize: 13; font.bold: true
             }
 
-            // Aparelhos ao redor, na posição física estimada
+            // ----- Blips dos aparelhos -----
             Repeater {
                 model: home.devices
                 delegate: Item {
@@ -143,16 +210,33 @@ Item {
                     readonly property real px: radar.cx + r * Math.sin(rad)
                     readonly property real py: radar.cy - r * Math.cos(rad)
 
+                    // Halo pulsante do blip
                     Rectangle {
-                        x: px - 24; y: py - 24
-                        width: 48; height: 48; radius: 24
-                        color: "#10283f"
-                        border.color: home.brand2; border.width: 2
+                        property real hr: 14
+                        x: px - hr; y: py - hr
+                        width: hr * 2; height: hr * 2; radius: hr
+                        color: "transparent"
+                        border.color: home.blip; border.width: 1
+                        opacity: 0.6
+                        SequentialAnimation on hr {
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 13; to: 24; duration: 1600 }
+                        }
+                        SequentialAnimation on opacity {
+                            loops: Animation.Infinite
+                            NumberAnimation { from: 0.6; to: 0.0; duration: 1600 }
+                        }
+                    }
+                    Rectangle {
+                        x: px - 17; y: py - 17
+                        width: 34; height: 34; radius: 17
+                        color: "#0a2e22"
+                        border.color: home.blip; border.width: 2
                         Text {
                             anchors.centerIn: parent
                             text: modelData.kind === "Celular" ? "▯"
                                 : modelData.kind === "Tablet" ? "▭" : "▢"
-                            color: "white"; font.pixelSize: 20
+                            color: "white"; font.pixelSize: 15
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -162,14 +246,41 @@ Item {
                         }
                     }
                     Text {
-                        x: px - width / 2; y: py + 28
+                        x: px - width / 2; y: py + 20
                         text: modelData.name
                         color: "#dbe7f7"; font.pixelSize: 12; font.bold: true
                     }
                     Text {
-                        x: px - width / 2; y: py + 44
+                        x: px - width / 2; y: py + 35
                         text: "~" + modelData.distanceM.toFixed(1).replace(".", ",") + " m"
                         color: "#7f93b8"; font.pixelSize: 11
+                    }
+                }
+            }
+
+            // ----- Zoom do minimapa -----
+            Column {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                spacing: 8
+                Repeater {
+                    model: ["+", "−"]
+                    delegate: Rectangle {
+                        required property string modelData
+                        width: 40; height: 40; radius: 20
+                        color: "#10283f"
+                        border.color: home.brand2; border.width: 1
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData
+                            color: "white"; font.pixelSize: 20; font.bold: true
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: home.zoom = modelData === "+"
+                                ? Math.min(2.2, home.zoom * 1.3)
+                                : Math.max(0.55, home.zoom / 1.3)
+                        }
                     }
                 }
             }
