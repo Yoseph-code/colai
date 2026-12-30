@@ -41,7 +41,8 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item build/Release/colai-app.exe dist/
-          & "${{ steps.install-qt.outputs.qtPath }}/bin/windeployqt.exe" --release --qmldir app/qml dist/colai-app.exe
+          $windeployqt = (Get-ChildItem -Path "D:\a" -Recurse -Filter windeployqt.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          & $windeployqt --release --qmldir app/qml dist/colai-app.exe
 
       - name: Publicar o app para download
         uses: actions/upload-artifact@v4
