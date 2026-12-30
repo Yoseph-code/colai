@@ -1,4 +1,6 @@
 name: Build Windows
+permissions:
+  contents: write
 
 # Gera o app do Colaí para Windows (.exe + DLLs do Qt) a cada
 # mudança no app, e também manualmente pela aba Actions.
