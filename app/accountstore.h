@@ -62,6 +62,12 @@ signals:
     void accountChanged();
 
 private:
+    // Auth no servidor (cadastro/login/sessão). Retorna "" ou erro.
+    // O servidor só cuida da conta; mensagens/arquivos vão direto
+    // entre aparelhos. URL via COLAI_AUTH_URL.
+    QString serverAuth(const QString &path, const QString &name,
+                       const QString &email, const QString &password,
+                       QString &outName);
     bool openDatabase();
     void loadExistingAccount();
     // Cofre: chave-mestra aleatória trancada pela senha (PBKDF2).

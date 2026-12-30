@@ -3,6 +3,14 @@
 
 #include <QCryptographicHash>
 #include <QMessageAuthenticationCode>
+#include <QEventLoop>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QSettings>
+#include <QTimer>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -251,6 +259,56 @@ QString AccountStore::decryptedTempPath(const QString &encPath,
     return encPath;
 }
 
+
+QString AccountStore::serverAuth(const QString &path, const QString &name,
+                                 const QString &email,
+                                 const QString &password, QString &outName)
+{
+    const QString base = qEnvironmentVariable(
+        "COLAI_AUTH_URL", QStringLiteral("http://127.0.0.1:8080"));
+    QNetworkAccessManager manager;
+    QNetworkRequest request(QUrl(base + path));
+    request.setHeader(QNetworkRequest::ContentTypeHeader,
+                      QStringLiteral("application/json"));
+    QJsonObject body{{QStringLiteral("email"), email},
+                     {QStringLiteral("password"), password}};
+    if (!name.isEmpty())
+        body.insert(QStringLiteral("name"), name);
+    QNetworkReply *reply = manager.post(
+        request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    timeout.start(10000);
+    loop.exec();
+    if (!reply->isFinished()) {
+        reply->abort();
+        reply->deleteLater();
+        return QStringLiteral(
+            "Servidor de contas não respondeu. Confira sua internet.");
+    }
+    const QByteArray data = reply->readAll();
+    const int status = reply->attribute(
+        QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    reply->deleteLater();
+    const QJsonObject json = QJsonDocument::fromJson(data).object();
+    if (status < 200 || status >= 300) {
+        const QString error = json.value(QStringLiteral("error")).toString();
+        return error.isEmpty()
+            ? QStringLiteral("Servidor de contas indisponível (%1).")
+                  .arg(status)
+            : error;
+    }
+    outName = json.value(QStringLiteral("name")).toString();
+    QSettings settings;
+    settings.setValue(QStringLiteral("auth/token"),
+                      json.value(QStringLiteral("token")).toString());
+    settings.setValue(QStringLiteral("auth/email"), email);
+    return QString();
+}
+
 QString AccountStore::registerAccount(const QString &name,
                                       const QString &email,
                                       const QString &password)
@@ -264,11 +322,18 @@ QString AccountStore::registerAccount(const QString &name,
     if (!openDatabase())
         return QStringLiteral("Não consegui abrir o banco de dados local.");
 
-    if (m_hasAccount) {
-        return m_email == cleanEmail
-            ? QStringLiteral("Esta conta já existe neste aparelho. Use Entrar.")
-            : QStringLiteral("Já existe uma conta neste aparelho (%1). "
-                             "Entre com ela para continuar.").arg(m_email);
+    QString serverName;
+    const QString serverError = serverAuth(
+        QStringLiteral("/auth/register"), cleanName, cleanEmail,
+        password, serverName);
+    if (!serverError.isEmpty())
+        return serverError;
+    if (m_hasAccount && m_email == cleanEmail) {
+        if (!unlockVault(password))
+            return QStringLiteral("Não consegui destrancar o cofre local.");
+        m_name = serverName.isEmpty() ? cleanName : serverName;
+        emit accountChanged();
+        return QString();
     }
 
     QByteArray salt(kSaltBytes, Qt::Uninitialized);
@@ -303,24 +368,40 @@ QString AccountStore::login(const QString &email, const QString &password)
     if (!openDatabase())
         return QStringLiteral("Não consegui abrir o banco de dados local.");
 
+    QString serverName;
+    const QString serverError = serverAuth(
+        QStringLiteral("/auth/login"), QString(), cleanEmail,
+        password, serverName);
+    if (!serverError.isEmpty())
+        return serverError;
+
+    // Conta validada no servidor. Localmente fica só o cofre
+    // criptografado deste aparelho, trancado pela mesma senha.
     QSqlQuery query(QSqlDatabase::database(kConnection));
     query.prepare(QStringLiteral(
-        "SELECT name, email, password_hash, salt FROM account WHERE id = 1"));
-    if (!query.exec() || !query.next())
-        return QStringLiteral("Ainda não há conta neste aparelho. Crie a sua primeiro.");
-
-    const QString storedEmail = query.value(1).toString();
-    const QByteArray storedHash = query.value(2).toByteArray();
-    const QByteArray salt = query.value(3).toByteArray();
-    if (storedEmail != cleanEmail
-        || !constantTimeEquals(hashPassword(password, salt), storedHash))
-        return QStringLiteral("E-mail ou senha incorretos.");
-
-    if (!unlockVault(password))
-        return QStringLiteral("Não consegui destrancar o cofre de criptografia.");
+        "SELECT email FROM account WHERE id = 1"));
+    const bool localExists = query.exec() && query.next()
+        && query.value(0).toString() == cleanEmail;
+    if (!localExists) {
+        QByteArray salt = randomBytes(kSaltBytes);
+        QSqlQuery insert(QSqlDatabase::database(kConnection));
+        insert.prepare(QStringLiteral(
+            "INSERT OR REPLACE INTO account "
+            "(id, name, email, password_hash, salt) "
+            "VALUES (1, :name, :email, :hash, :salt)"));
+        insert.bindValue(QStringLiteral(":name"), serverName);
+        insert.bindValue(QStringLiteral(":email"), cleanEmail);
+        insert.bindValue(QStringLiteral(":hash"),
+                         hashPassword(password, salt));
+        insert.bindValue(QStringLiteral(":salt"), salt);
+        if (!insert.exec() || !createVault(password))
+            return QStringLiteral("Não consegui preparar este aparelho.");
+    } else if (!unlockVault(password)) {
+        return QStringLiteral("Não consegui destrancar o cofre local.");
+    }
     m_hasAccount = true;
-    m_name = query.value(0).toString();
-    m_email = storedEmail;
+    m_name = serverName;
+    m_email = cleanEmail;
     emit accountChanged();
     return QString();
 }
