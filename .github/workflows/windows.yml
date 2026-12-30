@@ -5,8 +5,10 @@ name: Build Windows
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths:
       - "app/**"
+      - "installer/**"
       - ".github/workflows/windows.yml"
   workflow_dispatch:
 
@@ -50,3 +52,22 @@ jobs:
           name: colai-windows
           path: dist/
           if-no-files-found: error
+
+      - name: Gerar instalador (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\colai.iss
+
+      - name: Publicar instalador para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: colai-instalador
+          path: dist-installer/
+          if-no-files-found: error
+
+      - name: Publicar release (update automático)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-installer/*.exe
