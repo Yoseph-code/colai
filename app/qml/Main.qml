@@ -501,7 +501,7 @@ ApplicationWindow {
     // Solicitação de conexão recebida: só conecta com autorização.
     Rectangle {
         anchors.fill: parent
-        visible: link.pendingName !== ""
+        visible: link.pendingName !== "" || bluetooth.pendingName !== ""
         color: "#b3071426"
         z: 10
         Rectangle {
@@ -517,7 +517,7 @@ ApplicationWindow {
                 spacing: 10
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr("%1 quer se conectar").arg(link.pendingName)
+                    text: qsTr("%1 quer se conectar").arg(link.pendingName !== "" ? link.pendingName : bluetooth.pendingName)
                     color: root.ink; font.pixelSize: 20; font.bold: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
@@ -525,7 +525,7 @@ ApplicationWindow {
                 Text {
                     Layout.fillWidth: true
                     text: qsTr("Um aparelho (%1) na sua rede pediu para se conectar ao seu Colaí. Só autorize se você reconhecer quem é.")
-                        .arg(link.pendingKind)
+                        .arg(link.pendingName !== "" ? link.pendingKind : bluetooth.pendingKind)
                     color: root.muted; font.pixelSize: 14
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
@@ -548,7 +548,7 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    onClicked: link.answerRequest(true)
+                    onClicked: link.pendingName !== "" ? link.answerRequest(true) : bluetooth.answerRequest(true)
                 }
                 Button {
                     Layout.fillWidth: true
@@ -561,9 +561,20 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    onClicked: link.answerRequest(false)
+                    onClicked: link.pendingName !== "" ? link.answerRequest(false) : bluetooth.answerRequest(false)
                 }
             }
+        }
+    }
+
+    Connections {
+        target: bluetooth
+        function onPairingAccepted(deviceName, deviceKind) {
+            accountStore.connectDevice(deviceName, deviceKind)
+            chatPage.deviceKind = deviceKind
+            chatPage.deviceName = deviceName
+            root.chatReturnIndex = 2
+            stack.currentIndex = 3
         }
     }
 

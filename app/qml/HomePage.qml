@@ -33,8 +33,14 @@ Item {
     signal chatsRequested()
     property real zoom: 1.0   // botões + / - do minimapa
 
-    // Aparelhos reais descobertos na rede local (UDP broadcast).
-    property var devices: discovery.peers
+    // Aparelhos reais: rede local (UDP) + Bluetooth (BLE) por perto.
+    property var devices: {
+        const all = discovery.peers.slice()
+        for (const bt of bluetooth.peers)
+            if (!all.some(d => d.name === bt.name))
+                all.push(bt)
+        return all
+    }
 
     function radiusFor(distanceM, maxRadius) {
         const clamped = Math.max(0.4, Math.min(distanceM, 12))
@@ -382,7 +388,7 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: 46
                     visible: home.selectedDevice !== null
-                    text: link.waitingReply
+                    text: link.waitingReply || bluetooth.waitingReply
                           ? qsTr("Aguardando autorização…")
                           : home.selectedDevice
                             && accountStore.isConnected(home.selectedDevice.name)
@@ -402,7 +408,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    enabled: !link.waitingReply
+                    enabled: !link.waitingReply && !bluetooth.waitingReply
                     onClicked: {
                         if (accountStore.isConnected(home.selectedDevice.name)) {
                             home.chatRequested(home.selectedDevice.name,
@@ -412,9 +418,14 @@ Item {
                             // autorizar: envia a solicitação e aguarda.
                             home.selectedInfo = qsTr("Solicitação enviada para %1. Aguardando a pessoa autorizar…")
                                 .arg(home.selectedDevice.name)
-                            link.requestConnection(home.selectedDevice.address,
-                                                   home.selectedDevice.name,
-                                                   home.selectedDevice.kind)
+                            if (home.selectedDevice.via === "bluetooth")
+                                bluetooth.requestPairing(home.selectedDevice.address,
+                                                         home.selectedDevice.name,
+                                                         home.selectedDevice.kind)
+                            else
+                                link.requestConnection(home.selectedDevice.address,
+                                                       home.selectedDevice.name,
+                                                       home.selectedDevice.kind)
                         }
                     }
                 }

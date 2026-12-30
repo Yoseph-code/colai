@@ -6,6 +6,7 @@
 #include "discovery.h"
 #include "updater.h"
 #include "link.h"
+#include "bluetooth.h"
 
 int main(int argc, char *argv[])
 {
@@ -27,6 +28,15 @@ int main(int argc, char *argv[])
     link.setIdentity(accountStore.accountName(), QStringLiteral("PC"));
 #endif
     link.start();
+    Bluetooth bluetooth;
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+    bluetooth.setIdentity(accountStore.accountName(),
+                          QStringLiteral("Celular"));
+#else
+    bluetooth.setIdentity(accountStore.accountName(),
+                          QStringLiteral("PC"));
+#endif
+    bluetooth.start();
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(
         QStringLiteral("accountStore"), &accountStore);
@@ -36,6 +46,8 @@ int main(int argc, char *argv[])
         QStringLiteral("updater"), &updater);
     engine.rootContext()->setContextProperty(
         QStringLiteral("link"), &link);
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("bluetooth"), &bluetooth);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed,
         &app, []() { QCoreApplication::exit(-1); },
