@@ -1,0 +1,50 @@
+name: Build Windows
+
+# Gera o app do Colaí para Windows (.exe + DLLs do Qt) a cada
+# mudança no app, e também manualmente pela aba Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Configurar (CMake)
+        run: >
+          cmake -S app -B build
+          -G "Visual Studio 17 2022" -A x64
+          -DCMAKE_PREFIX_PATH="$env:Qt6_DIR"
+
+      - name: Compilar (Release)
+        run: cmake --build build --config Release
+
+      - name: Empacotar com as DLLs do Qt
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build/Release/colai-app.exe dist/
+          & "$env:Qt6_DIR/bin/windeployqt.exe" --release --qmldir app/qml dist/colai-app.exe
+
+      - name: Publicar o app para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: colai-windows
+          path: dist/
+          if-no-files-found: error
