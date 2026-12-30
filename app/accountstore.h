@@ -43,6 +43,17 @@ public:
     // Mensagens salvas com o aparelho: [{fromMe, body, createdAt}]
     Q_INVOKABLE QVariantList messagesFor(const QString &deviceName);
 
+    // Anexos (arquivo, imagem, áudio): o conteúdo é copiado para a
+    // pasta local do app (files/<aparelho>/) e registrado no SQLite,
+    // para poder ser reconsultado depois neste aparelho. O outro
+    // aparelho faz o mesmo ao receber.
+    Q_INVOKABLE bool sendAttachment(const QString &deviceName,
+                                    const QString &sourcePath,
+                                    const QString &type);
+    Q_INVOKABLE QString filesDir() const;
+    // Caminho temporário para gravar um áudio antes de enviar.
+    Q_INVOKABLE QString newRecordingPath() const;
+
 signals:
     void accountChanged();
 

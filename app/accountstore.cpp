@@ -1,9 +1,14 @@
 #include "accountstore.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QUrl>
 #include <QPasswordDigestor>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -78,6 +83,15 @@ bool AccountStore::openDatabase()
         "  body TEXT NOT NULL,"
         "  created_at TEXT NOT NULL DEFAULT (datetime('now'))"
         ")"));
+    // Colunas de anexo (migração para bancos criados antes delas).
+    const QStringList columns = {
+        QStringLiteral("type TEXT NOT NULL DEFAULT 'text'"),
+        QStringLiteral("file_path TEXT"),
+        QStringLiteral("file_name TEXT"),
+        QStringLiteral("file_size INTEGER NOT NULL DEFAULT 0"),
+    };
+    for (const QString &column : columns)
+        query.exec(QStringLiteral("ALTER TABLE messages ADD COLUMN ") + column);
     return accountOk && connectionsOk && messagesOk;
 }
 
@@ -207,7 +221,8 @@ QVariantList AccountStore::messagesFor(const QString &deviceName)
         return result;
     QSqlQuery query(QSqlDatabase::database(kConnection));
     query.prepare(QStringLiteral(
-        "SELECT from_me, body, created_at FROM messages "
+        "SELECT from_me, body, created_at, type, file_path, file_name, "
+        "file_size FROM messages "
         "WHERE device_name = :name ORDER BY id"));
     query.bindValue(QStringLiteral(":name"), deviceName);
     if (!query.exec())
@@ -217,7 +232,72 @@ QVariantList AccountStore::messagesFor(const QString &deviceName)
             {QStringLiteral("fromMe"), query.value(0).toBool()},
             {QStringLiteral("body"), query.value(1).toString()},
             {QStringLiteral("createdAt"), query.value(2).toString()},
+            {QStringLiteral("type"), query.value(3).toString()},
+            {QStringLiteral("filePath"), query.value(4).toString()},
+            {QStringLiteral("fileName"), query.value(5).toString()},
+            {QStringLiteral("fileSize"), query.value(6).toLongLong()},
         });
     }
     return result;
+}
+
+QString AccountStore::filesDir() const
+{
+    const QString dir = QStandardPaths::writableLocation(
+                            QStandardPaths::AppDataLocation)
+        + QStringLiteral("/files");
+    QDir().mkpath(dir);
+    return dir;
+}
+
+QString AccountStore::newRecordingPath() const
+{
+    return filesDir() + QStringLiteral("/gravacao-")
+        + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-hhmmss"))
+        + QStringLiteral(".m4a");
+}
+
+bool AccountStore::sendAttachment(const QString &deviceName,
+                                  const QString &sourcePath,
+                                  const QString &type)
+{
+    if (!openDatabase())
+        return false;
+    const QString localSource = QUrl(sourcePath).isLocalFile()
+        ? QUrl(sourcePath).toLocalFile()
+        : sourcePath;
+    const QFileInfo info(localSource);
+    if (!info.exists() || !info.isFile())
+        return false;
+
+    // Pasta por aparelho: tudo que foi trocado com ele fica junto
+    // e pode ser reconsultado depois.
+    QString safeDevice = deviceName;
+    safeDevice.replace(QRegularExpression(QStringLiteral("[^\\w\\- ]")),
+                       QStringLiteral("_"));
+    const QString deviceDir = filesDir() + QStringLiteral("/") + safeDevice;
+    QDir().mkpath(deviceDir);
+
+    QString destName = info.fileName();
+    QString destPath = deviceDir + QStringLiteral("/") + destName;
+    for (int n = 1; QFile::exists(destPath); ++n) {
+        destName = info.completeBaseName() + QStringLiteral(" (")
+            + QString::number(n) + QStringLiteral(").") + info.suffix();
+        destPath = deviceDir + QStringLiteral("/") + destName;
+    }
+    if (QFileInfo(destPath).absoluteFilePath() != info.absoluteFilePath()
+        && !QFile::copy(localSource, destPath))
+        return false;
+
+    QSqlQuery query(QSqlDatabase::database(kConnection));
+    query.prepare(QStringLiteral(
+        "INSERT INTO messages (device_name, from_me, body, type, "
+        "file_path, file_name, file_size) "
+        "VALUES (:name, 1, '', :type, :path, :file, :size)"));
+    query.bindValue(QStringLiteral(":name"), deviceName);
+    query.bindValue(QStringLiteral(":type"), type);
+    query.bindValue(QStringLiteral(":path"), destPath);
+    query.bindValue(QStringLiteral(":file"), destName);
+    query.bindValue(QStringLiteral(":size"), QFileInfo(destPath).size());
+    return query.exec();
 }

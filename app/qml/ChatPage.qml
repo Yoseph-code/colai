@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
+import QtMultimedia
 
 // Chat com um aparelho conectado. As mensagens ficam salvas no
 // SQLite local (tabela messages); quando a conexão direta com o
@@ -24,6 +26,50 @@ Item {
         list.positionViewAtEnd()
     }
     onDeviceNameChanged: if (deviceName !== "") reload()
+
+    property bool recording: false
+    property string recordingPath: ""
+    function toggleRecording() {
+        if (recording) {
+            recorder.stop()
+            recording = false
+            if (accountStore.sendAttachment(deviceName, recordingPath, "audio"))
+                reload()
+        } else {
+            recordingPath = accountStore.newRecordingPath()
+            recorder.outputLocation = "file:///" + recordingPath
+            recorder.record()
+            recording = true
+        }
+    }
+
+    FileDialog {
+        id: fileDialog
+        title: qsTr("Enviar arquivo")
+        onAccepted: {
+            if (accountStore.sendAttachment(chat.deviceName,
+                                            selectedFile.toString(), "file"))
+                chat.reload()
+        }
+    }
+    FileDialog {
+        id: imageDialog
+        title: qsTr("Enviar imagem")
+        nameFilters: [qsTr("Imagens (*.png *.jpg *.jpeg *.gif *.webp *.bmp)")]
+        onAccepted: {
+            if (accountStore.sendAttachment(chat.deviceName,
+                                            selectedFile.toString(), "image"))
+                chat.reload()
+        }
+    }
+    MediaPlayer {
+        id: player
+        audioOutput: AudioOutput {}
+    }
+    CaptureSession {
+        audioInput: AudioInput {}
+        recorder: MediaRecorder { id: recorder }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -81,25 +127,69 @@ Item {
             delegate: Item {
                 required property bool fromMe
                 required property string body
+                required property string type
+                required property string filePath
+                required property string fileName
+                required property real fileSize
                 width: list.width
                 height: bubble.height
                 Rectangle {
                     id: bubble
                     anchors.right: fromMe ? parent.right : undefined
                     anchors.left: fromMe ? undefined : parent.left
-                    width: Math.min(label.implicitWidth + 28, list.width * 0.78)
-                    height: label.implicitHeight + 20
+                    width: type === "image" ? Math.min(260, list.width * 0.78)
+                         : Math.min(Math.max(label.implicitWidth, fileLabel.implicitWidth) + 28,
+                                    list.width * 0.78)
+                    height: content.height + 20
                     radius: 16
                     color: fromMe ? chat.brand : "#10283f"
                     border.color: fromMe ? chat.brand : "#2b4a73"
                     border.width: 1
-                    Text {
-                        id: label
+                    Column {
+                        id: content
                         anchors.centerIn: parent
-                        width: parent.width - 28
-                        text: body
-                        color: "white"; font.pixelSize: 15
-                        wrapMode: Text.WordWrap
+                        width: parent.width - 24
+                        spacing: 6
+                        Image {
+                            visible: type === "image"
+                            width: parent.width
+                            height: visible ? width * 0.72 : 0
+                            source: visible ? "file:///" + filePath : ""
+                            fillMode: Image.PreserveAspectCrop
+                        }
+                        Text {
+                            id: label
+                            visible: type === "text"
+                            width: parent.width
+                            text: body
+                            color: "white"; font.pixelSize: 15
+                            wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            id: fileLabel
+                            visible: type !== "text"
+                            width: parent.width
+                            text: (type === "image" ? "🖼 " : type === "audio" ? "🎙 " : "📎 ")
+                                  + fileName + "\n"
+                                  + (fileSize >= 1048576
+                                     ? (fileSize / 1048576).toFixed(1).replace(".", ",") + " MB"
+                                     : Math.max(1, Math.round(fileSize / 1024)) + " KB")
+                                  + (type === "audio" ? qsTr(" · tocar para ouvir") : qsTr(" · tocar para abrir"))
+                            color: "white"; font.pixelSize: 14
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: type !== "text"
+                        onClicked: {
+                            if (type === "audio") {
+                                player.source = "file:///" + filePath
+                                player.play()
+                            } else {
+                                Qt.openUrlExternally("file:///" + filePath)
+                            }
+                        }
                     }
                 }
             }
@@ -111,6 +201,43 @@ Item {
                 color: "#7f93b8"; font.pixelSize: 14
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+            Repeater {
+                model: [
+                    { label: qsTr("📎 Arquivo"), action: "file" },
+                    { label: qsTr("🖼 Imagem"), action: "image" },
+                    { label: chat.recording ? qsTr("⏹ Parar e enviar") : qsTr("🎙 Áudio"),
+                      action: "audio" }
+                ]
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    implicitHeight: 42
+                    radius: 21
+                    color: modelData.action === "audio" && chat.recording
+                           ? "#5a1622" : "#10283f"
+                    border.color: modelData.action === "audio" && chat.recording
+                                  ? "#d93a4e" : "#2b4a73"
+                    border.width: 1
+                    Text {
+                        anchors.centerIn: parent
+                        text: modelData.label
+                        color: "white"; font.pixelSize: 14; font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (modelData.action === "file") fileDialog.open()
+                            else if (modelData.action === "image") imageDialog.open()
+                            else chat.toggleRecording()
+                        }
+                    }
+                }
             }
         }
 
