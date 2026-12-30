@@ -4,8 +4,9 @@ import QtQuick.Layouts
 
 // Colaí — tela de cadastro/login.
 // Mesmo código para Windows, macOS, Linux, Android e iOS (Qt 6 / QML).
-// Protótipo: nenhum dado sai do aparelho. A conta real será local,
-// com identidade própria do dispositivo, sem servidor central.
+// A conta é local: nome, e-mail e hash da senha ficam em SQLite
+// no próprio aparelho (AccountStore). Nenhum dado sai do dispositivo
+// e não há servidor central de contas.
 ApplicationWindow {
     id: root
     visible: true
@@ -21,7 +22,7 @@ ApplicationWindow {
     readonly property color muted: "#6b7089"
     readonly property color err: "#d93a4e"
 
-    property bool signupMode: true
+    property bool signupMode: !accountStore.hasAccount
     property string successTitle: ""
     property string successText: ""
 
@@ -303,16 +304,30 @@ ApplicationWindow {
                                 }
                                 if (!ok) return
                                 if (root.signupMode) {
+                                    const error = accountStore.registerAccount(
+                                        nameField.text, emailField.text,
+                                        passwordField.text)
+                                    if (error !== "") {
+                                        errEmail.text = error
+                                        return
+                                    }
                                     const first = nameField.text.trim().split(/\s+/)[0]
                                     root.showSuccess(
                                         qsTr("Conta criada, %1!").arg(first),
-                                        qsTr("Sua conta Colaí foi criada com o e-mail %1.\nAgora é só parear seus aparelhos pra começar a transferir.")
+                                        qsTr("Sua conta foi salva neste aparelho (SQLite local), com o e-mail %1.\nAgora é só parear seus aparelhos pra começar a transferir.")
                                             .arg(emailField.text.trim()))
                                 } else {
+                                    const error = accountStore.login(
+                                        emailField.text, passwordField.text)
+                                    if (error !== "") {
+                                        errPassword.text = error
+                                        return
+                                    }
                                     root.showSuccess(
-                                        qsTr("Você entrou!"),
+                                        qsTr("Você entrou, %1!")
+                                            .arg(accountStore.accountName.split(/\s+/)[0]),
                                         qsTr("Login feito com %1.\nSeus aparelhos próximos vão aparecer aqui.")
-                                            .arg(emailField.text.trim()))
+                                            .arg(accountStore.accountEmail))
                                 }
                             }
                         }
@@ -334,7 +349,7 @@ ApplicationWindow {
                     Layout.topMargin: 16
                     Layout.bottomMargin: 28
                     Layout.fillWidth: true
-                    text: qsTr("Protótipo da interface — nenhum dado sai deste aparelho.")
+                    text: qsTr("Sua conta fica salva só neste aparelho, sem servidor.")
                     color: "#aab0d4"; font.pixelSize: 12
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap

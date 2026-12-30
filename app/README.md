@@ -21,8 +21,13 @@ O mesmo código roda em:
 
 - `qml/Main.qml` — tela de **cadastro** (nome, e-mail, senha e
   confirmação) e tela de **login** (e-mail e senha), com validação
-  e mostrar/ocultar senha. Protótipo: nenhum dado sai do aparelho;
-  a conta real será local, sem servidor central.
+  e mostrar/ocultar senha.
+- `accountstore.cpp` — a conta é salva **localmente em SQLite**
+  (`colai.db` na pasta de dados do app de cada sistema). A senha
+  nunca é salva em texto puro: só o hash PBKDF2-HMAC-SHA256 com
+  salt aleatório. Nenhum dado sai do aparelho e não há servidor
+  central de contas. Se já existe conta no aparelho, o app abre
+  direto na tela de login.
 ## Build do Windows (pronto para baixar)
 
 O GitHub compila o app para Windows automaticamente

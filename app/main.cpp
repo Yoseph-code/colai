@@ -1,5 +1,8 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
+
+#include "accountstore.h"
 
 int main(int argc, char *argv[])
 {
@@ -7,7 +10,10 @@ int main(int argc, char *argv[])
     app.setOrganizationName(QStringLiteral("Colai"));
     app.setApplicationName(QStringLiteral("Colai"));
 
+    AccountStore accountStore;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(
+        QStringLiteral("accountStore"), &accountStore);
     QObject::connect(
         &engine, &QQmlApplicationEngine::objectCreationFailed,
         &app, []() { QCoreApplication::exit(-1); },
