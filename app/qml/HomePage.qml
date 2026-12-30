@@ -24,6 +24,8 @@ Item {
     readonly property color blip: "#2ee6a8"
 
     property string selectedInfo: qsTr("Toque num aparelho para ver os detalhes.")
+    property var selectedDevice: null
+    signal chatRequested(string deviceName, string deviceKind)
     property real zoom: 1.0   // botões + / - do minimapa
 
     property var devices: [
@@ -240,9 +242,14 @@ Item {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: home.selectedInfo =
-                                modelData.name + " · " + modelData.kind + " · a ~"
-                                + modelData.distanceM.toFixed(1).replace(".", ",") + " m de você"
+                            onClicked: {
+                                home.selectedDevice = modelData
+                                home.selectedInfo =
+                                    modelData.name + " · " + modelData.kind + " · a ~"
+                                    + modelData.distanceM.toFixed(1).replace(".", ",") + " m de você"
+                                    + (accountStore.isConnected(modelData.name)
+                                       ? qsTr(" · já conectado") : "")
+                            }
                         }
                     }
                     Text {
@@ -288,17 +295,52 @@ Item {
 
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: 54
+            implicitHeight: home.selectedDevice ? 108 : 54
             radius: 14
             color: "#10283f"
             border.color: "#2b4a73"; border.width: 1
-            Text {
+            ColumnLayout {
                 anchors.centerIn: parent
                 width: parent.width - 24
-                text: home.selectedInfo
-                color: "#dbe7f7"; font.pixelSize: 14
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
+                spacing: 10
+                Text {
+                    Layout.fillWidth: true
+                    text: home.selectedInfo
+                    color: "#dbe7f7"; font.pixelSize: 14
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 46
+                    visible: home.selectedDevice !== null
+                    text: home.selectedDevice
+                          && accountStore.isConnected(home.selectedDevice.name)
+                          ? qsTr("Abrir chat com %1").arg(home.selectedDevice.name)
+                          : qsTr("Conectar ao aparelho")
+                    font.pixelSize: 15; font.bold: true
+                    background: Rectangle {
+                        radius: 12
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: home.brand }
+                            GradientStop { position: 1; color: "#0090ff" }
+                        }
+                    }
+                    contentItem: Text {
+                        text: parent.text; color: "white"; font: parent.font
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: {
+                        // Salva nos registros de conexões (SQLite local)
+                        // e abre o chat com o aparelho.
+                        accountStore.connectDevice(home.selectedDevice.name,
+                                                   home.selectedDevice.kind)
+                        home.chatRequested(home.selectedDevice.name,
+                                           home.selectedDevice.kind)
+                    }
+                }
             }
         }
         Text {

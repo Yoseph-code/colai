@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 
 // Conta local do Colaí, salva em SQLite no próprio aparelho
 // (pasta de dados do app). Nenhum dado sai do dispositivo e
@@ -31,6 +32,16 @@ public:
                                         const QString &password);
     Q_INVOKABLE QString login(const QString &email,
                               const QString &password);
+
+    // Registros de conexões: ao conectar num aparelho, ele fica
+    // salvo no SQLite local e o chat com ele é aberto.
+    Q_INVOKABLE bool connectDevice(const QString &deviceName,
+                                   const QString &kind);
+    Q_INVOKABLE bool isConnected(const QString &deviceName);
+    Q_INVOKABLE bool sendMessage(const QString &deviceName,
+                                 const QString &body);
+    // Mensagens salvas com o aparelho: [{fromMe, body, createdAt}]
+    Q_INVOKABLE QVariantList messagesFor(const QString &deviceName);
 
 signals:
     void accountChanged();

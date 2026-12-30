@@ -54,7 +54,7 @@ bool AccountStore::openDatabase()
         return false;
 
     QSqlQuery query(db);
-    return query.exec(QStringLiteral(
+    const bool accountOk = query.exec(QStringLiteral(
         "CREATE TABLE IF NOT EXISTS account ("
         "  id INTEGER PRIMARY KEY CHECK (id = 1),"
         "  name TEXT NOT NULL,"
@@ -63,6 +63,22 @@ bool AccountStore::openDatabase()
         "  salt BLOB NOT NULL,"
         "  created_at TEXT NOT NULL DEFAULT (datetime('now'))"
         ")"));
+    const bool connectionsOk = query.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS connections ("
+        "  device_name TEXT PRIMARY KEY,"
+        "  kind TEXT NOT NULL,"
+        "  first_connected_at TEXT NOT NULL DEFAULT (datetime('now')),"
+        "  last_connected_at TEXT NOT NULL DEFAULT (datetime('now'))"
+        ")"));
+    const bool messagesOk = query.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS messages ("
+        "  id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "  device_name TEXT NOT NULL,"
+        "  from_me INTEGER NOT NULL,"
+        "  body TEXT NOT NULL,"
+        "  created_at TEXT NOT NULL DEFAULT (datetime('now'))"
+        ")"));
+    return accountOk && connectionsOk && messagesOk;
 }
 
 void AccountStore::loadExistingAccount()
@@ -144,4 +160,64 @@ QString AccountStore::login(const QString &email, const QString &password)
     m_email = storedEmail;
     emit accountChanged();
     return QString();
+}
+
+bool AccountStore::connectDevice(const QString &deviceName, const QString &kind)
+{
+    if (!openDatabase())
+        return false;
+    QSqlQuery query(QSqlDatabase::database(kConnection));
+    query.prepare(QStringLiteral(
+        "INSERT INTO connections (device_name, kind) VALUES (:name, :kind) "
+        "ON CONFLICT(device_name) DO UPDATE SET "
+        "  kind = excluded.kind, last_connected_at = datetime('now')"));
+    query.bindValue(QStringLiteral(":name"), deviceName);
+    query.bindValue(QStringLiteral(":kind"), kind);
+    return query.exec();
+}
+
+bool AccountStore::isConnected(const QString &deviceName)
+{
+    if (!openDatabase())
+        return false;
+    QSqlQuery query(QSqlDatabase::database(kConnection));
+    query.prepare(QStringLiteral(
+        "SELECT 1 FROM connections WHERE device_name = :name"));
+    query.bindValue(QStringLiteral(":name"), deviceName);
+    return query.exec() && query.next();
+}
+
+bool AccountStore::sendMessage(const QString &deviceName, const QString &body)
+{
+    if (body.trimmed().isEmpty() || !openDatabase())
+        return false;
+    QSqlQuery query(QSqlDatabase::database(kConnection));
+    query.prepare(QStringLiteral(
+        "INSERT INTO messages (device_name, from_me, body) "
+        "VALUES (:name, 1, :body)"));
+    query.bindValue(QStringLiteral(":name"), deviceName);
+    query.bindValue(QStringLiteral(":body"), body.trimmed());
+    return query.exec();
+}
+
+QVariantList AccountStore::messagesFor(const QString &deviceName)
+{
+    QVariantList result;
+    if (!openDatabase())
+        return result;
+    QSqlQuery query(QSqlDatabase::database(kConnection));
+    query.prepare(QStringLiteral(
+        "SELECT from_me, body, created_at FROM messages "
+        "WHERE device_name = :name ORDER BY id"));
+    query.bindValue(QStringLiteral(":name"), deviceName);
+    if (!query.exec())
+        return result;
+    while (query.next()) {
+        result.append(QVariantMap{
+            {QStringLiteral("fromMe"), query.value(0).toBool()},
+            {QStringLiteral("body"), query.value(1).toString()},
+            {QStringLiteral("createdAt"), query.value(2).toString()},
+        });
+    }
+    return result;
 }

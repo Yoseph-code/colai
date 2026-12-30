@@ -410,7 +410,19 @@ ApplicationWindow {
         }
 
         // ---------- Principal: mapa de aparelhos ----------
-        HomePage {}
+        HomePage {
+            onChatRequested: (deviceName, deviceKind) => {
+                chatPage.deviceKind = deviceKind
+                chatPage.deviceName = deviceName
+                stack.currentIndex = 3
+            }
+        }
+
+        // ---------- Chat com o aparelho conectado ----------
+        ChatPage {
+            id: chatPage
+            onBackRequested: stack.currentIndex = 2
+        }
     }
 }
 
