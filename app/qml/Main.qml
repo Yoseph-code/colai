@@ -25,6 +25,7 @@ ApplicationWindow {
     property bool signupMode: !accountStore.hasAccount
     property string successTitle: ""
     property string successText: ""
+    property int chatReturnIndex: 2
 
     function emailOk(v) {
         return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim())
@@ -473,6 +474,19 @@ ApplicationWindow {
             onChatRequested: (deviceName, deviceKind) => {
                 chatPage.deviceKind = deviceKind
                 chatPage.deviceName = deviceName
+                root.chatReturnIndex = 2
+                stack.currentIndex = 3
+            }
+            onChatsRequested: stack.currentIndex = 4
+        }
+
+        // ---------- Chats conectados (tela própria) ----------
+        ChatsPage {
+            onBackRequested: stack.currentIndex = 2
+            onChatRequested: (deviceName, deviceKind) => {
+                chatPage.deviceKind = deviceKind
+                chatPage.deviceName = deviceName
+                root.chatReturnIndex = 4
                 stack.currentIndex = 3
             }
         }
@@ -480,7 +494,7 @@ ApplicationWindow {
         // ---------- Chat com o aparelho conectado ----------
         ChatPage {
             id: chatPage
-            onBackRequested: stack.currentIndex = 2
+            onBackRequested: stack.currentIndex = root.chatReturnIndex
         }
     }
 }

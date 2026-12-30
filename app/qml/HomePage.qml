@@ -25,12 +25,12 @@ Item {
 
     property string selectedInfo: qsTr("Toque num aparelho para ver os detalhes.")
     property var selectedDevice: null
-    property bool showChats: false
     property var connectedChats: []
     function refreshChats() { connectedChats = accountStore.connections() }
     Component.onCompleted: refreshChats()
     onVisibleChanged: if (visible) refreshChats()
     signal chatRequested(string deviceName, string deviceKind)
+    signal chatsRequested()
     property real zoom: 1.0   // botões + / - do minimapa
 
     // Aparelhos reais descobertos na rede local (UDP broadcast).
@@ -57,7 +57,7 @@ Item {
                 implicitWidth: chatsLabel.implicitWidth + 34
                 implicitHeight: 42
                 radius: 21
-                color: home.showChats ? home.brand : "#10283f"
+                color: "#10283f"
                 border.color: home.brand2; border.width: 1
                 Text {
                     id: chatsLabel
@@ -69,102 +69,11 @@ Item {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: {
-                        home.refreshChats()
-                        home.showChats = !home.showChats
-                    }
+                    onClicked: home.chatsRequested()
                 }
             }
         }
 
-        // Só os chats já conectados (registros de conexões)
-        Rectangle {
-            Layout.fillWidth: true
-            visible: home.showChats
-            implicitHeight: visible
-                ? Math.min(64 + home.connectedChats.length * 64, 320) : 0
-            radius: 18
-            color: "#10283f"
-            border.color: "#2b4a73"; border.width: 1
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 6
-                Text {
-                    text: qsTr("Chats conectados")
-                    color: "white"; font.pixelSize: 16; font.bold: true
-                }
-                Text {
-                    visible: home.connectedChats.length === 0
-                    Layout.fillWidth: true
-                    text: qsTr("Nenhum aparelho conectado ainda. Toque num aparelho no minimapa e conecte para começar um chat.")
-                    color: "#7f93b8"; font.pixelSize: 13
-                    wrapMode: Text.WordWrap
-                }
-                ListView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    spacing: 6
-                    model: home.connectedChats
-                    delegate: Rectangle {
-                        required property var modelData
-                        width: ListView.view.width
-                        height: 58
-                        radius: 14
-                        color: "#0a1f38"
-                        border.color: "#2b4a73"; border.width: 1
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 12
-                            Rectangle {
-                                implicitWidth: 40; implicitHeight: 40; radius: 20
-                                color: "#0a2e22"
-                                border.color: home.blip; border.width: 2
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData.kind === "Celular" ? "▯"
-                                        : modelData.kind === "Tablet" ? "▭" : "▢"
-                                    color: "white"; font.pixelSize: 16
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 1
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.deviceName
-                                    color: "white"; font.pixelSize: 15; font.bold: true
-                                    elide: Text.ElideRight
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.lastMessage !== ""
-                                          ? modelData.lastMessage
-                                          : qsTr("Conectado — sem mensagens ainda")
-                                    color: "#7f93b8"; font.pixelSize: 12
-                                    elide: Text.ElideRight
-                                }
-                            }
-                            Text {
-                                text: "›"; color: "#7f93b8"
-                                font.pixelSize: 22; font.bold: true
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: home.chatRequested(modelData.deviceName,
-                                                          modelData.kind)
-                        }
-                    }
-                }
-            }
-        }
         Text {
             Layout.fillWidth: true
             text: qsTr("Você no centro do minimapa. Os aparelhos são os pontos ao redor, na posição física estimada.")

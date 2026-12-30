@@ -23,6 +23,7 @@ qt_add_qml_module(colai-app
         qml/Main.qml
         qml/HomePage.qml
         qml/ChatPage.qml
+        qml/ChatsPage.qml
 )
 
 target_link_libraries(colai-app PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Multimedia Qt6::Network)
