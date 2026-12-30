@@ -63,9 +63,18 @@ Item {
                 chat.reload()
         }
     }
+    property string playingPath: ""
+    function fmtTime(ms) {
+        const t = Math.max(0, Math.floor(ms / 1000))
+        return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0")
+    }
     MediaPlayer {
         id: player
         audioOutput: AudioOutput {}
+        onPlaybackStateChanged: {
+            if (playbackState === MediaPlayer.StoppedState)
+                chat.playingPath = ""
+        }
     }
     CaptureSession {
         audioInput: AudioInput {}
@@ -138,7 +147,7 @@ Item {
                     id: bubble
                     anchors.right: fromMe ? parent.right : undefined
                     anchors.left: fromMe ? undefined : parent.left
-                    width: type === "image" ? Math.min(260, list.width * 0.78)
+                    width: (type === "image" || type === "audio") ? Math.min(280, list.width * 0.82)
                          : Math.min(Math.max(label.implicitWidth, fileLabel.implicitWidth) + 28,
                                     list.width * 0.78)
                     height: content.height + 20
@@ -168,29 +177,86 @@ Item {
                         }
                         Text {
                             id: fileLabel
-                            visible: type !== "text"
+                            visible: type === "file" || type === "image"
                             width: parent.width
                             text: (type === "image" ? "🖼 " : type === "audio" ? "🎙 " : "📎 ")
                                   + fileName + "\n"
                                   + (fileSize >= 1048576
                                      ? (fileSize / 1048576).toFixed(1).replace(".", ",") + " MB"
                                      : Math.max(1, Math.round(fileSize / 1024)) + " KB")
-                                  + (type === "audio" ? qsTr(" · tocar para ouvir") : qsTr(" · tocar para abrir"))
+                                  + qsTr(" · tocar para abrir")
                             color: "white"; font.pixelSize: 14
                             wrapMode: Text.WordWrap
+                        }
+
+                        // Player de áudio dentro do app: play/pause, barra e tempo
+                        Row {
+                            visible: type === "audio"
+                            width: parent.width
+                            spacing: 10
+                            Rectangle {
+                                width: 44; height: 44; radius: 22
+                                color: "white"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: (chat.playingPath === filePath
+                                           && player.playbackState === MediaPlayer.PlayingState)
+                                          ? "❚❚" : "▶"
+                                    color: chat.brand
+                                    font.pixelSize: 16; font.bold: true
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        if (chat.playingPath === filePath) {
+                                            if (player.playbackState === MediaPlayer.PlayingState)
+                                                player.pause()
+                                            else
+                                                player.play()
+                                        } else {
+                                            chat.playingPath = filePath
+                                            player.source = "file:///" + filePath
+                                            player.play()
+                                        }
+                                    }
+                                }
+                            }
+                            Column {
+                                width: parent.width - 54
+                                spacing: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                Rectangle {
+                                    id: track
+                                    width: parent.width; height: 6; radius: 3
+                                    color: "#ffffff55"
+                                    Rectangle {
+                                        height: parent.height; radius: 3
+                                        color: "white"
+                                        width: (chat.playingPath === filePath && player.duration > 0)
+                                               ? parent.width * player.position / player.duration : 0
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        enabled: chat.playingPath === filePath && player.duration > 0
+                                        onClicked: mouse => player.position =
+                                            player.duration * mouse.x / track.width
+                                    }
+                                }
+                                Text {
+                                    text: chat.playingPath === filePath
+                                          ? chat.fmtTime(player.position) + " / " + chat.fmtTime(player.duration)
+                                          : "🎙 " + fileName
+                                    color: "white"; font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                    width: parent.width
+                                }
+                            }
                         }
                     }
                     MouseArea {
                         anchors.fill: parent
-                        enabled: type !== "text"
-                        onClicked: {
-                            if (type === "audio") {
-                                player.source = "file:///" + filePath
-                                player.play()
-                            } else {
-                                Qt.openUrlExternally("file:///" + filePath)
-                            }
-                        }
+                        enabled: type === "file" || type === "image"
+                        onClicked: Qt.openUrlExternally("file:///" + filePath)
                     }
                 }
             }
