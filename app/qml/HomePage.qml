@@ -382,10 +382,12 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: 46
                     visible: home.selectedDevice !== null
-                    text: home.selectedDevice
-                          && accountStore.isConnected(home.selectedDevice.name)
-                          ? qsTr("Abrir chat com %1").arg(home.selectedDevice.name)
-                          : qsTr("Conectar ao aparelho")
+                    text: link.waitingReply
+                          ? qsTr("Aguardando autorização…")
+                          : home.selectedDevice
+                            && accountStore.isConnected(home.selectedDevice.name)
+                            ? qsTr("Abrir chat com %1").arg(home.selectedDevice.name)
+                            : qsTr("Solicitar conexão")
                     font.pixelSize: 15; font.bold: true
                     background: Rectangle {
                         radius: 12
@@ -400,13 +402,20 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
+                    enabled: !link.waitingReply
                     onClicked: {
-                        // Salva nos registros de conexões (SQLite local)
-                        // e abre o chat com o aparelho.
-                        accountStore.connectDevice(home.selectedDevice.name,
+                        if (accountStore.isConnected(home.selectedDevice.name)) {
+                            home.chatRequested(home.selectedDevice.name,
+                                               home.selectedDevice.kind)
+                        } else {
+                            // Só conecta se a pessoa do outro aparelho
+                            // autorizar: envia a solicitação e aguarda.
+                            home.selectedInfo = qsTr("Solicitação enviada para %1. Aguardando a pessoa autorizar…")
+                                .arg(home.selectedDevice.name)
+                            link.requestConnection(home.selectedDevice.address,
+                                                   home.selectedDevice.name,
                                                    home.selectedDevice.kind)
-                        home.chatRequested(home.selectedDevice.name,
-                                           home.selectedDevice.kind)
+                        }
                     }
                 }
             }

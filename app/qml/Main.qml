@@ -497,5 +497,84 @@ ApplicationWindow {
             onBackRequested: stack.currentIndex = root.chatReturnIndex
         }
     }
-}
 
+    // Solicitação de conexão recebida: só conecta com autorização.
+    Rectangle {
+        anchors.fill: parent
+        visible: link.pendingName !== ""
+        color: "#b3071426"
+        z: 10
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 48, 360)
+            implicitHeight: reqCol.implicitHeight + 44
+            radius: 28
+            color: "white"
+            ColumnLayout {
+                id: reqCol
+                anchors.fill: parent
+                anchors.margins: 22
+                spacing: 10
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("%1 quer se conectar").arg(link.pendingName)
+                    color: root.ink; font.pixelSize: 20; font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Um aparelho (%1) na sua rede pediu para se conectar ao seu Colaí. Só autorize se você reconhecer quem é.")
+                        .arg(link.pendingKind)
+                    color: root.muted; font.pixelSize: 14
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 52
+                    text: qsTr("Autorizar conexão")
+                    font.pixelSize: 16; font.bold: true
+                    background: Rectangle {
+                        radius: 26
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: root.brand }
+                            GradientStop { position: 1; color: "#0090ff" }
+                        }
+                    }
+                    contentItem: Text {
+                        text: parent.text; color: "white"; font: parent.font
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: link.answerRequest(true)
+                }
+                Button {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    text: qsTr("Recusar")
+                    font.pixelSize: 15; font.bold: true
+                    background: Rectangle { radius: 24; color: "#e8f1fe" }
+                    contentItem: Text {
+                        text: parent.text; color: root.brand; font: parent.font
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    onClicked: link.answerRequest(false)
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: link
+        function onConnectionAccepted(deviceName, deviceKind) {
+            accountStore.connectDevice(deviceName, deviceKind)
+            chatPage.deviceKind = deviceKind
+            chatPage.deviceName = deviceName
+            root.chatReturnIndex = 2
+            stack.currentIndex = 3
+        }
+    }
+}

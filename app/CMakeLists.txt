@@ -17,6 +17,8 @@ qt_add_executable(colai-app WIN32 MACOSX_BUNDLE
     updater.cpp
     updater.h
     crypto.h
+    link.cpp
+    link.h
 )
 
 qt_add_qml_module(colai-app
