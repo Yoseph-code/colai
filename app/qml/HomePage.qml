@@ -15,7 +15,7 @@ import QtQuick.Layouts
 // RTT (Android), força de sinal Bluetooth/Wi-Fi, GPS ao ar livre.
 // Sem direção, o blip entra no anel certo num ângulo estável.
 //
-// Aparelhos de exemplo até ligarmos a descoberta da rede local.
+// Descoberta real ligada: UDP broadcast na rede local (Discovery).
 Item {
     id: home
 
@@ -33,12 +33,8 @@ Item {
     signal chatRequested(string deviceName, string deviceKind)
     property real zoom: 1.0   // botões + / - do minimapa
 
-    property var devices: [
-        { name: "PC do quarto",   kind: "PC",      angleDeg: 35,  distanceM: 3.2 },
-        { name: "Celular da Ana", kind: "Celular", angleDeg: 140, distanceM: 1.5 },
-        { name: "Notebook sala",  kind: "PC",      angleDeg: 225, distanceM: 6.8 },
-        { name: "Tablet",         kind: "Tablet",  angleDeg: 305, distanceM: 9.5 }
-    ]
+    // Aparelhos reais descobertos na rede local (UDP broadcast).
+    property var devices: discovery.peers
 
     function radiusFor(distanceM, maxRadius) {
         const clamped = Math.max(0.4, Math.min(distanceM, 12))
@@ -366,7 +362,7 @@ Item {
                                 home.selectedDevice = modelData
                                 home.selectedInfo =
                                     modelData.name + " · " + modelData.kind + " · a ~"
-                                    + modelData.distanceM.toFixed(1).replace(".", ",") + " m de você"
+                                    + "na sua rede (" + modelData.address + ")"
                                     + (accountStore.isConnected(modelData.name)
                                        ? qsTr(" · já conectado") : "")
                             }
@@ -379,7 +375,7 @@ Item {
                     }
                     Text {
                         x: px - width / 2; y: py + 35
-                        text: "~" + modelData.distanceM.toFixed(1).replace(".", ",") + " m"
+                        text: qsTr("na rede")
                         color: "#7f93b8"; font.pixelSize: 11
                     }
                 }
@@ -465,7 +461,9 @@ Item {
         }
         Text {
             Layout.alignment: Qt.AlignHCenter
-            text: qsTr("Aparelhos de exemplo — a descoberta real entra na próxima etapa.")
+            text: home.devices.length === 0
+                  ? qsTr("Nenhum aparelho encontrado ainda — abra o Colaí em outro aparelho na mesma rede Wi-Fi.")
+                  : qsTr("%1 aparelho(s) na sua rede local.").arg(home.devices.length)
             color: "#7f93b8"; font.pixelSize: 12
         }
     }
