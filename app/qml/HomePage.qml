@@ -81,6 +81,49 @@ Item {
             wrapMode: Text.WordWrap
         }
 
+        // Banner de atualização automática
+        Rectangle {
+            Layout.fillWidth: true
+            visible: updater.updateAvailable
+            implicitHeight: visible ? 58 : 0
+            radius: 18
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: home.brand }
+                GradientStop { position: 1; color: "#0090ff" }
+            }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 10
+                spacing: 10
+                Text {
+                    Layout.fillWidth: true
+                    text: qsTr("Nova versão %1 disponível!").arg(updater.latestVersion)
+                    color: "white"; font.pixelSize: 14; font.bold: true
+                    wrapMode: Text.WordWrap
+                }
+                Rectangle {
+                    implicitWidth: updateLabel.implicitWidth + 28
+                    implicitHeight: 40; radius: 20
+                    color: "white"
+                    Text {
+                        id: updateLabel
+                        anchors.centerIn: parent
+                        text: updater.busy ? qsTr("Baixando…") : qsTr("Atualizar")
+                        color: home.brand; font.pixelSize: 14; font.bold: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !updater.busy
+                        onClicked: updater.downloadAndInstall()
+                    }
+                }
+            }
+        }
+
         Item {
             id: radar
             Layout.fillWidth: true
