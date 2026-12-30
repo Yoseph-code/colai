@@ -404,12 +404,13 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    onClicked: {
-                        root.signupMode = false
-                        stack.currentIndex = 0
-                    }
+                    onClicked: stack.currentIndex = 2
                 }
             }
         }
+
+        // ---------- Principal: mapa de aparelhos ----------
+        HomePage {}
     }
 }
+
