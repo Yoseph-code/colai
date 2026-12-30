@@ -18,6 +18,7 @@ void Bluetooth::answerRequest(bool) {}
 #include <QBluetoothUuid>
 #include <QDateTime>
 #include <QLowEnergyAdvertisingData>
+#include <QLowEnergyAdvertisingParameters>
 #include <QLowEnergyCharacteristicData>
 #include <QLowEnergyServiceData>
 #include <QtMath>
