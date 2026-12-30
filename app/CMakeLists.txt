@@ -16,6 +16,7 @@ qt_add_executable(colai-app WIN32 MACOSX_BUNDLE
     discovery.h
     updater.cpp
     updater.h
+    crypto.h
 )
 
 qt_add_qml_module(colai-app

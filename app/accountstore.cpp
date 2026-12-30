@@ -1,6 +1,8 @@
 #include "accountstore.h"
+#include "crypto.h"
 
 #include <QCryptographicHash>
+#include <QMessageAuthenticationCode>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -25,6 +27,29 @@ QByteArray hashPassword(const QString &password, const QByteArray &salt)
     return QPasswordDigestor::deriveKeyPbkdf2(
         QCryptographicHash::Sha256, password.toUtf8(), salt,
         kPbkdf2Iterations, kHashBytes);
+}
+
+QByteArray randomBytes(int n)
+{
+    QByteArray out(n, Qt::Uninitialized);
+    QRandomGenerator::system()->fillRange(
+        reinterpret_cast<quint32 *>(out.data()),
+        out.size() / int(sizeof(quint32)));
+    return out;
+}
+
+QByteArray hmacSha256(const QByteArray &key, const QByteArray &data)
+{
+    QMessageAuthenticationCode mac(QCryptographicHash::Sha256);
+    mac.setKey(key);
+    mac.addData(data);
+    return mac.result();
+}
+
+// Chaves separadas de cifra/autenticação a partir da chave-mestra.
+QByteArray subKey(const QByteArray &master, const char *label)
+{
+    return hmacSha256(master, QByteArray(label));
 }
 
 bool constantTimeEquals(const QByteArray &a, const QByteArray &b)
@@ -83,6 +108,12 @@ bool AccountStore::openDatabase()
         "  body TEXT NOT NULL,"
         "  created_at TEXT NOT NULL DEFAULT (datetime('now'))"
         ")"));
+    query.exec(QStringLiteral(
+        "CREATE TABLE IF NOT EXISTS vault ("
+        "  id INTEGER PRIMARY KEY CHECK (id = 1),"
+        "  salt BLOB NOT NULL,"
+        "  wrapped_key BLOB NOT NULL"
+        ")"));
     // Colunas de anexo (migração para bancos criados antes delas).
     const QStringList columns = {
         QStringLiteral("type TEXT NOT NULL DEFAULT 'text'"),
@@ -104,6 +135,120 @@ void AccountStore::loadExistingAccount()
         m_name = query.value(0).toString();
         m_email = query.value(1).toString();
     }
+}
+
+
+bool AccountStore::createVault(const QString &password)
+{
+    m_masterKey = randomBytes(32);
+    const QByteArray salt = randomBytes(kSaltBytes);
+    const QByteArray kek = hashPassword(password, salt);
+    const QByteArray wrapped = [&] {
+        // encryptBlob usa m_masterKey; aqui trancamos com a KEK da senha.
+        const QByteArray nonce = randomBytes(12);
+        const std::string ct = colai::crypto::chacha20(
+            subKey(kek, "colai-enc").toStdString(), nonce.toStdString(),
+            m_masterKey.toStdString());
+        const QByteArray body = nonce + QByteArray::fromStdString(ct);
+        return body + hmacSha256(subKey(kek, "colai-mac"), body);
+    }();
+    QSqlQuery query(QSqlDatabase::database(kConnection));
+    query.prepare(QStringLiteral(
+        "INSERT OR REPLACE INTO vault (id, salt, wrapped_key) "
+        "VALUES (1, :salt, :wrapped)"));
+    query.bindValue(QStringLiteral(":salt"), salt);
+    query.bindValue(QStringLiteral(":wrapped"), wrapped);
+    return query.exec();
+}
+
+bool AccountStore::unlockVault(const QString &password)
+{
+    QSqlQuery query(QSqlDatabase::database(kConnection));
+    if (!query.exec(QStringLiteral(
+            "SELECT salt, wrapped_key FROM vault WHERE id = 1"))
+        || !query.next())
+        return createVault(password); // conta antiga, sem cofre ainda
+    const QByteArray salt = query.value(0).toByteArray();
+    const QByteArray wrapped = query.value(1).toByteArray();
+    if (wrapped.size() < 12 + 32)
+        return false;
+    const QByteArray kek = hashPassword(password, salt);
+    const QByteArray body = wrapped.left(wrapped.size() - 32);
+    const QByteArray tag = wrapped.right(32);
+    if (!constantTimeEquals(hmacSha256(subKey(kek, "colai-mac"), body), tag))
+        return false;
+    const std::string plain = colai::crypto::chacha20(
+        subKey(kek, "colai-enc").toStdString(),
+        body.left(12).toStdString(), body.mid(12).toStdString());
+    m_masterKey = QByteArray::fromStdString(plain);
+    return m_masterKey.size() == 32;
+}
+
+QByteArray AccountStore::encryptBlob(const QByteArray &plain) const
+{
+    const QByteArray nonce = randomBytes(12);
+    const std::string ct = colai::crypto::chacha20(
+        subKey(m_masterKey, "colai-enc").toStdString(),
+        nonce.toStdString(), plain.toStdString());
+    const QByteArray body = nonce + QByteArray::fromStdString(ct);
+    return body + hmacSha256(subKey(m_masterKey, "colai-mac"), body);
+}
+
+QByteArray AccountStore::decryptBlob(const QByteArray &blob) const
+{
+    if (blob.size() < 12 + 32 || m_masterKey.isEmpty())
+        return {};
+    const QByteArray body = blob.left(blob.size() - 32);
+    if (!constantTimeEquals(
+            hmacSha256(subKey(m_masterKey, "colai-mac"), body),
+            blob.right(32)))
+        return {};
+    return QByteArray::fromStdString(colai::crypto::chacha20(
+        subKey(m_masterKey, "colai-enc").toStdString(),
+        body.left(12).toStdString(), body.mid(12).toStdString()));
+}
+
+QString AccountStore::encryptText(const QString &plain) const
+{
+    if (m_masterKey.isEmpty())
+        return plain;
+    return QStringLiteral("enc1:")
+        + QString::fromLatin1(encryptBlob(plain.toUtf8()).toBase64());
+}
+
+QString AccountStore::decryptText(const QString &stored) const
+{
+    if (!stored.startsWith(QStringLiteral("enc1:")))
+        return stored; // mensagem antiga, ainda em texto puro
+    const QByteArray plain = decryptBlob(
+        QByteArray::fromBase64(stored.mid(5).toLatin1()));
+    return plain.isEmpty() ? QStringLiteral("🔒 (sem a chave)")
+                           : QString::fromUtf8(plain);
+}
+
+QString AccountStore::decryptedTempPath(const QString &encPath,
+                                        const QString &fileName) const
+{
+    if (!encPath.endsWith(QStringLiteral(".enc")))
+        return encPath;
+    QFile in(encPath);
+    if (!in.open(QIODevice::ReadOnly))
+        return encPath;
+    const QByteArray plain = decryptBlob(in.readAll());
+    if (plain.isEmpty())
+        return encPath;
+    const QString dir = QStandardPaths::writableLocation(
+                            QStandardPaths::TempLocation)
+        + QStringLiteral("/colai-view");
+    QDir().mkpath(dir);
+    const QString out = dir + QStringLiteral("/") + fileName;
+    QFile file(out);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(plain);
+        file.close();
+        return out;
+    }
+    return encPath;
 }
 
 QString AccountStore::registerAccount(const QString &name,
@@ -143,6 +288,8 @@ QString AccountStore::registerAccount(const QString &name,
     if (!query.exec())
         return QStringLiteral("Não consegui salvar a conta neste aparelho.");
 
+    if (!createVault(password))
+        return QStringLiteral("Não consegui criar o cofre de criptografia.");
     m_hasAccount = true;
     m_name = cleanName;
     m_email = cleanEmail;
@@ -169,6 +316,8 @@ QString AccountStore::login(const QString &email, const QString &password)
         || !constantTimeEquals(hashPassword(password, salt), storedHash))
         return QStringLiteral("E-mail ou senha incorretos.");
 
+    if (!unlockVault(password))
+        return QStringLiteral("Não consegui destrancar o cofre de criptografia.");
     m_hasAccount = true;
     m_name = query.value(0).toString();
     m_email = storedEmail;
@@ -210,7 +359,7 @@ bool AccountStore::sendMessage(const QString &deviceName, const QString &body)
         "INSERT INTO messages (device_name, from_me, body) "
         "VALUES (:name, 1, :body)"));
     query.bindValue(QStringLiteral(":name"), deviceName);
-    query.bindValue(QStringLiteral(":body"), body.trimmed());
+    query.bindValue(QStringLiteral(":body"), encryptText(body.trimmed()));
     return query.exec();
 }
 
@@ -230,10 +379,12 @@ QVariantList AccountStore::messagesFor(const QString &deviceName)
     while (query.next()) {
         result.append(QVariantMap{
             {QStringLiteral("fromMe"), query.value(0).toBool()},
-            {QStringLiteral("body"), query.value(1).toString()},
+            {QStringLiteral("body"), decryptText(query.value(1).toString())},
             {QStringLiteral("createdAt"), query.value(2).toString()},
             {QStringLiteral("type"), query.value(3).toString()},
-            {QStringLiteral("filePath"), query.value(4).toString()},
+            {QStringLiteral("filePath"),
+             decryptedTempPath(query.value(4).toString(),
+                               query.value(5).toString())},
             {QStringLiteral("fileName"), query.value(5).toString()},
             {QStringLiteral("fileSize"), query.value(6).toLongLong()},
         });
@@ -279,15 +430,29 @@ bool AccountStore::sendAttachment(const QString &deviceName,
     QDir().mkpath(deviceDir);
 
     QString destName = info.fileName();
-    QString destPath = deviceDir + QStringLiteral("/") + destName;
+    QString destPath = deviceDir + QStringLiteral("/") + destName
+        + QStringLiteral(".enc");
     for (int n = 1; QFile::exists(destPath); ++n) {
         destName = info.completeBaseName() + QStringLiteral(" (")
             + QString::number(n) + QStringLiteral(").") + info.suffix();
-        destPath = deviceDir + QStringLiteral("/") + destName;
+        destPath = deviceDir + QStringLiteral("/") + destName
+            + QStringLiteral(".enc");
     }
-    if (QFileInfo(destPath).absoluteFilePath() != info.absoluteFilePath()
-        && !QFile::copy(localSource, destPath))
+    if (m_masterKey.isEmpty())
         return false;
+    QFile in(localSource);
+    if (!in.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray plain = in.readAll();
+    in.close();
+    QFile out(destPath);
+    if (!out.open(QIODevice::WriteOnly)
+        || out.write(encryptBlob(plain)) < 0)
+        return false;
+    out.close();
+    // Áudio gravado: apaga o temporário em texto puro.
+    if (type == QStringLiteral("audio"))
+        QFile::remove(localSource);
 
     QSqlQuery query(QSqlDatabase::database(kConnection));
     query.prepare(QStringLiteral(
@@ -298,7 +463,7 @@ bool AccountStore::sendAttachment(const QString &deviceName,
     query.bindValue(QStringLiteral(":type"), type);
     query.bindValue(QStringLiteral(":path"), destPath);
     query.bindValue(QStringLiteral(":file"), destName);
-    query.bindValue(QStringLiteral(":size"), QFileInfo(destPath).size());
+    query.bindValue(QStringLiteral(":size"), info.size());
     return query.exec();
 }
 
@@ -321,7 +486,8 @@ QVariantList AccountStore::connections()
             {QStringLiteral("deviceName"), query.value(0).toString()},
             {QStringLiteral("kind"), query.value(1).toString()},
             {QStringLiteral("lastConnectedAt"), query.value(2).toString()},
-            {QStringLiteral("lastMessage"), query.value(3).toString()},
+            {QStringLiteral("lastMessage"),
+             decryptText(query.value(3).toString())},
         });
     }
     return result;

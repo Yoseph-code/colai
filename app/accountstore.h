@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QByteArray>
 #include <QVariantList>
 
 // Conta local do Colaí, salva em SQLite no próprio aparelho
@@ -63,6 +64,17 @@ signals:
 private:
     bool openDatabase();
     void loadExistingAccount();
+    // Cofre: chave-mestra aleatória trancada pela senha (PBKDF2).
+    // Mensagens e anexos só são gravados cifrados (ChaCha20+HMAC).
+    bool createVault(const QString &password);
+    bool unlockVault(const QString &password);
+    QByteArray encryptBlob(const QByteArray &plain) const;
+    QByteArray decryptBlob(const QByteArray &blob) const;
+    QString encryptText(const QString &plain) const;
+    QString decryptText(const QString &stored) const;
+    QString decryptedTempPath(const QString &encPath,
+                              const QString &fileName) const;
+    QByteArray m_masterKey; // só em memória, após login
 
     QString m_dbPath;
     bool m_hasAccount = false;
