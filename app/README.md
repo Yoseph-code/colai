@@ -23,8 +23,15 @@ O mesmo código roda em:
   confirmação) e tela de **login** (e-mail e senha), com validação
   e mostrar/ocultar senha. Protótipo: nenhum dado sai do aparelho;
   a conta real será local, sem servidor central.
-- `../ui/index.html` — protótipo visual da mesma tela no navegador,
-  para aprovar o visual rapidamente.
+## Build do Windows (pronto para baixar)
+
+O GitHub compila o app para Windows automaticamente
+(`.github/workflows/windows.yml`). Para baixar:
+
+1. Abra a aba **Actions** do repositório.
+2. Entre no build **Build Windows** mais recente com ✓ verde.
+3. Baixe o artefato **colai-windows**, extraia o ZIP e abra
+   `colai-app.exe` — não precisa instalar nada.
 
 ## Como compilar (desktop)
 
